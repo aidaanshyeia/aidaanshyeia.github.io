@@ -1,0 +1,438 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BRAIN 3D | AIDAN PROGRAMMING</title>
+
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;
+ background:#050914;
+ color:white;
+ font-family:Arial,Tahoma;
+ text-align:center;
+}
+header{padding:15px;background:#101d32}
+h1{color:#48caff;margin:8px}
+p{color:#bdcde0}
+#scene{
+ width:100%;
+ height:60vh;
+ min-height:350px;
+ display:block;
+}
+.controls{
+ display:flex;
+ flex-wrap:wrap;
+ justify-content:center;
+ gap:10px;
+ padding:15px;
+}
+button{
+ background:#087db5;
+ color:white;
+ border:0;
+ border-radius:9px;
+ padding:13px 17px;
+ font-size:15px;
+}
+button:active{background:#07577d}
+#status{
+ color:#65e5b7;
+ padding:10px;
+}
+#camera{
+ width:120px;
+ height:90px;
+ object-fit:cover;
+ transform:scaleX(-1);
+ border:2px solid #39bdf8;
+ border-radius:10px;
+ position:fixed;
+ bottom:10px;
+ left:10px;
+ z-index:5;
+ opacity:.8;
+}
+.info{
+ margin:12px;
+ padding:15px;
+ background:#101d32;
+ border-radius:12px;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+<h1>🧠 BRAIN 3D</h1>
+<p>Interactive Human Brain Visualization</p>
+<p>AIDAN PROGRAMMING</p>
+</header>
+
+<div id="scene"></div>
+
+<div id="status">الدماغ جاهز للعرض</div>
+
+<div class="controls">
+<button onclick="startCamera()">تشغيل الكاميرا</button>
+<button onclick="resetBrain()">إعادة ضبط الدماغ</button>
+<button onclick="toggleSkull()">إظهار / إخفاء الجمجمة</button>
+</div>
+
+<div class="info">
+<h3>التحكم باليدين</h3>
+<p>اليد اليمنى: تدوير الدماغ.</p>
+<p>تقريب اليدين وإبعادهما: تغيير حجم العرض.</p>
+<p>فتح راحة اليد: إظهار الدماغ بوضوح.</p>
+<p>ضم الأصابع: زيادة ظهور الجمجمة.</p>
+</div>
+
+<video id="camera" autoplay playsinline muted></video>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+
+<script>
+
+// =================================
+// 1 - إعداد المشهد ثلاثي الأبعاد
+// =================================
+
+const container=document.getElementById("scene");
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x050914);
+
+const camera3D=new THREE.PerspectiveCamera(
+ 45,
+ container.clientWidth/container.clientHeight,
+ 0.1,100
+);
+
+camera3D.position.set(0,0,5);
+
+const renderer=new THREE.WebGLRenderer({
+ antialias:true
+});
+
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(container.clientWidth,container.clientHeight);
+
+container.appendChild(renderer.domElement);
+
+scene.add(new THREE.AmbientLight(0xffffff,1.2));
+
+const light=new THREE.PointLight(0x55ccff,2);
+light.position.set(3,3,5);
+scene.add(light);
+
+const brainGroup=new THREE.Group();
+scene.add(brainGroup);
+
+// =================================
+// 2 - إنشاء الدماغ
+// =================================
+
+const brainMaterial=new THREE.MeshPhongMaterial({
+ color:0xc78d91,
+ shininess:70,
+ emissive:0x35121a
+});
+
+function createBrainHemisphere(side){
+
+ const geometry=new THREE.SphereGeometry(0.85,48,40);
+
+ const brain=new THREE.Mesh(geometry,brainMaterial.clone());
+
+ brain.scale.set(0.57,0.85,0.78);
+ brain.position.x=side*0.36;
+
+ brainGroup.add(brain);
+
+ // خطوط تمثل التلافيف الدماغية
+ const material=new THREE.MeshBasicMaterial({
+  color:0xf3b3b6
+ });
+
+ for(let i=0;i<13;i++){
+
+  const points=[];
+  const latitude=-1.05+i*0.175;
+
+  for(let j=0;j<=60;j++){
+
+   const angle=(j/60)*Math.PI*2;
+
+   const wave=Math.sin(angle*5+i)*0.025;
+
+   let x=side*0.36+
+     Math.cos(angle)*(0.57+wave)*
+     Math.sqrt(Math.max(0,1-latitude*latitude/2.9));
+
+   let y=latitude*0.85;
+
+   let z=Math.sin(angle)*(0.78+wave)*
+     Math.sqrt(Math.max(0,1-latitude*latitude/2.9));
+
+   // منع الخطوط من عبور الشق الوسطي
+   if(side===1)x=Math.max(0.02,x);
+   else x=Math.min(-0.02,x);
+
+   points.push(new THREE.Vector3(x,y,z));
+  }
+
+  const curve=new THREE.CatmullRomCurve3(points);
+
+  const tube=new THREE.TubeGeometry(curve,60,0.009,5,false);
+
+  const line=new THREE.Mesh(tube,material);
+
+  brainGroup.add(line);
+ }
+}
+
+createBrainHemisphere(-1);
+createBrainHemisphere(1);
+
+// =================================
+// 3 - الجمجمة الشفافة
+// =================================
+
+const skullMaterial=new THREE.MeshPhongMaterial({
+ color:0x8cdcff,
+ wireframe:true,
+ transparent:true,
+ opacity:0.16
+});
+
+const skull=new THREE.Mesh(
+ new THREE.SphereGeometry(1.16,32,24),
+ skullMaterial
+);
+
+skull.scale.set(0.85,1.05,0.92);
+brainGroup.add(skull);
+
+// =================================
+// 4 - إضاءة ونقاط محيطة
+// =================================
+
+const particlesGeometry=new THREE.BufferGeometry();
+const positions=[];
+
+for(let i=0;i<450;i++){
+ positions.push(
+  (Math.random()-0.5)*6,
+  (Math.random()-0.5)*5,
+  (Math.random()-0.5)*4
+ );
+}
+
+particlesGeometry.setAttribute(
+ "position",
+ new THREE.Float32BufferAttribute(positions,3)
+);
+
+const particles=new THREE.Points(
+ particlesGeometry,
+ new THREE.PointsMaterial({
+  color:0x36bfff,
+  size:0.018
+ })
+);
+
+scene.add(particles);
+
+// =================================
+// 5 - تشغيل العرض
+// =================================
+
+function animate(){
+
+ requestAnimationFrame(animate);
+
+ brainGroup.rotation.y+=0.002;
+
+ renderer.render(scene,camera3D);
+}
+
+animate();
+
+window.addEventListener("resize",()=>{
+
+ const w=container.clientWidth;
+ const h=container.clientHeight;
+
+ camera3D.aspect=w/h;
+ camera3D.updateProjectionMatrix();
+
+ renderer.setSize(w,h);
+});
+
+// =================================
+// 6 - التحكم
+// =================================
+
+function resetBrain(){
+ brainGroup.rotation.set(0,0,0);
+ camera3D.position.set(0,0,5);
+}
+
+let skullVisible=true;
+
+function toggleSkull(){
+
+ skullVisible=!skullVisible;
+
+ skull.visible=skullVisible;
+}
+
+// =================================
+// 7 - تتبع اليدين
+// =================================
+
+const video=document.getElementById("camera");
+
+let hands;
+let handCamera;
+let previousDistance=null;
+
+function distance(a,b){
+ return Math.hypot(a.x-b.x,a.y-b.y);
+}
+
+function fingerCount(landmarks){
+
+ const tips=[8,12,16,20];
+ const bases=[5,9,13,17];
+
+ let count=0;
+
+ for(let i=0;i<4;i++){
+  if(landmarks[tips[i]].y<landmarks[bases[i]].y){
+   count++;
+  }
+ }
+
+ return count;
+}
+
+function onResults(results){
+
+ const list=results.multiHandLandmarks||[];
+
+ if(list.length===0)return;
+
+ // اليد اليمنى أو اليد المكتشفة الأولى
+ const hand=list[0];
+
+ const wrist=hand[0];
+
+ brainGroup.rotation.y=(wrist.x-0.5)*3.5;
+ brainGroup.rotation.x=(wrist.y-0.5)*2;
+
+ // فتح الأصابع أو ضمها
+ const count=fingerCount(hand);
+
+ if(count>=4){
+  brainMaterial.emissive.setHex(0x55202b);
+  skullMaterial.opacity=0.08;
+ }
+ else if(count<=1){
+  brainMaterial.emissive.setHex(0x35121a);
+  skullMaterial.opacity=0.3;
+ }
+
+ // المسافة بين اليدين للتحكم بالتقريب
+ if(list.length>=2){
+
+  const d=distance(
+   list[0][0],
+   list[1][0]
+  );
+
+  if(previousDistance!==null){
+
+   const change=d-previousDistance;
+
+   camera3D.position.z-=change*5;
+
+   camera3D.position.z=Math.max(
+    3,
+    Math.min(8,camera3D.position.z)
+   );
+  }
+
+  previousDistance=d;
+ }
+ else{
+  previousDistance=null;
+ }
+
+ document.getElementById("status").textContent=
+ "تم اكتشاف اليدين: "+list.length+
+ " | الأصابع المفتوحة: "+count;
+}
+
+// =================================
+// 8 - تشغيل الكاميرا
+// =================================
+
+async function startCamera(){
+
+ try{
+
+  if(!navigator.mediaDevices){
+   throw new Error("الكاميرا غير مدعومة");
+  }
+
+  document.getElementById("status").textContent=
+  "جارٍ تشغيل الكاميرا...";
+
+  hands=new Hands({
+   locateFile:(file)=>{
+    return "https://cdn.jsdelivr.net/npm/@mediapipe/hands/"+file;
+   }
+  });
+
+  hands.setOptions({
+   maxNumHands:2,
+   modelComplexity:1,
+   minDetectionConfidence:0.6,
+   minTrackingConfidence:0.6
+  });
+
+  hands.onResults(onResults);
+
+  handCamera=new Camera(video,{
+   onFrame:async()=>{
+    await hands.send({image:video});
+   },
+   width:640,
+   height:480
+  });
+
+  await handCamera.start();
+
+  document.getElementById("status").textContent=
+  "الكاميرا تعمل - ارفع يديك أمامها";
+
+ }catch(error){
+
+  document.getElementById("status").textContent=
+  "تعذر تشغيل الكاميرا: "+error.message;
+
+ }
+}
+
+</script>
+
+</body>
+</html>
